@@ -10,6 +10,10 @@ const footerLinks = {
     { href: "/destinations", label: "Destinations" },
     { href: "/career-matcher", label: "Course Finder" },
     { href: "/success-stories", label: "Success Stories" },
+    { href: "/study-abroad-consultants", label: "Kerala Districts" },
+    { href: "/malayalis-abroad", label: "For Malayalis Abroad" },
+    { href: "/malayalam", label: "മലയാളം" },
+    { href: "https://site.quilonconsultancy.in/riasec-2026-premium-career-test/", label: "Career Test (RIASEC)" },
   ],
   resources: [
     { href: "/resources", label: "Blog & Guides" },
