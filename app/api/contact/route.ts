@@ -1,28 +1,35 @@
-﻿import { NextResponse } from "next/server"
+import { NextResponse } from "next/server"
 import nodemailer from "nodemailer"
+import { pushLeadToCrms } from "@/lib/crm"
+import { esc, row, button, premiumLayout, BRAND } from "@/lib/mail-templates"
 
 export const runtime = "nodejs"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;")
+// Light in-memory limiter: 6 submissions per 10 minutes per visitor (per server instance).
+const hits = new Map<string, number[]>()
+function isRateLimited(key: string): boolean {
+  const now = Date.now()
+  const windowMs = 10 * 60 * 1000
+  const recent = (hits.get(key) || []).filter((t) => now - t < windowMs)
+  recent.push(now)
+  hits.set(key, recent)
+  if (hits.size > 5000) hits.clear()
+  return recent.length > 6
 }
 
 export async function POST(request: Request) {
-  console.log(
-    "[Contact API] runtime env check -> SMTP_USER present:",
-    Boolean(process.env.SMTP_USER),
-    "| SMTP_PASS present:",
-    Boolean(process.env.SMTP_PASS),
-    "| CONTACT_EMAIL present:",
-    Boolean(process.env.CONTACT_EMAIL)
-  )
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  if (isRateLimited(ip)) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again in a few minutes." },
+      { status: 429 }
+    )
+  }
 
   let body: Record<string, unknown>
   try {
@@ -31,22 +38,30 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
   }
 
-  const stringOf = (value: unknown) => (typeof value === "string" ? value.trim() : "")
+  // Spam trap: real visitors never see or fill this hidden field.
+  if (typeof body.website === "string" && body.website.trim()) {
+    return NextResponse.json({ success: true })
+  }
+
+  const stringOf = (value: unknown, max = 300) =>
+    typeof value === "string" ? value.replace(/[\r\n]+/g, " ").trim().slice(0, max) : ""
 
   const listOf = (value: unknown): string[] => {
     if (Array.isArray(value)) {
       return value
-        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .slice(0, 30)
+        .map((item) => (typeof item === "string" ? item.trim().slice(0, 100) : ""))
         .filter(Boolean)
     }
-    if (typeof value === "string" && value.trim()) return [value.trim()]
+    if (typeof value === "string" && value.trim()) return [value.trim().slice(0, 100)]
     return []
   }
 
   const name = stringOf(body.name)
   const email = stringOf(body.email)
   const phone = stringOf(body.phone)
-  const message = stringOf(body.message)
+  const message =
+    typeof body.message === "string" ? body.message.trim().slice(0, 3000) : ""
   const educationLevel = stringOf(body.educationLevel)
   const country = stringOf(body.country)
   const intake = stringOf(body.intake)
@@ -69,20 +84,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 })
   }
 
+  // 1) Hand the lead to the CRMs first so it is never lost, even if the email fails.
+  const crmCount = await pushLeadToCrms({
+    source: "quilonconsultancy.in",
+    form: "website-contact",
+    name,
+    phone,
+    email,
+    study_level: studyLevel,
+    education_level: educationLevel,
+    location: address,
+    destinations: destinations.length ? destinations : destination ? [destination] : country ? [country] : [],
+    courses: courseInterests,
+    intake,
+    education_loan: educationLoan,
+    coaching,
+    message,
+    submitted_at: new Date().toISOString(),
+  })
+
   const smtpUser = process.env.SMTP_USER
   const smtpPass = process.env.SMTP_PASS
   const recipient = process.env.CONTACT_EMAIL || smtpUser
 
   if (!smtpUser || !smtpPass) {
-    console.error(
-      "[Contact API] SMTP config check -> SMTP_USER present:",
-      Boolean(smtpUser),
-      "| SMTP_PASS present:",
-      Boolean(smtpPass),
-      "| CONTACT_EMAIL present:",
-      Boolean(process.env.CONTACT_EMAIL)
-    )
     console.error("Contact API: SMTP_USER or SMTP_PASS is not configured.")
+    if (crmCount > 0) return NextResponse.json({ success: true })
     return NextResponse.json(
       { error: "The email service is not configured yet. Please contact us directly." },
       { status: 500 }
@@ -99,7 +126,7 @@ export async function POST(request: Request) {
     },
   })
 
-  const subject = `New Consultation Inquiry from ${name}`
+  const subject = `New consultation inquiry — ${name}`
 
   const text = [
     `Name: ${name}`,
@@ -115,61 +142,89 @@ export async function POST(request: Request) {
     intake ? `Target Intake: ${intake}` : "",
     educationLoan ? `Interested in Education Loan: ${educationLoan}` : "",
     coaching ? `Interested in Coaching Services: ${coaching}` : "",
-    message ? "" : "",
     ...(message ? ["", "Message:", message] : []),
   ]
     .filter((line) => line !== "")
     .join("\n")
 
-  const html = `
-    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
-      <h2 style="margin: 0 0 16px; color: #1a1a1a;">New Consultation Inquiry</h2>
-      <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-        <tr>
-          <td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; width: 40%; border-bottom: 1px solid #f3f4f6;">Name</td>
-          <td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(name)}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Email</td>
-          <td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(email)}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Phone / WhatsApp</td>
-          <td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(phone)}</td>
-        </tr>
-        ${studyLevel ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Current Study Level</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(studyLevel)}</td></tr>` : ""}
-        ${educationLevel ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Education Level</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(educationLevel)}</td></tr>` : ""}
-        ${address ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Where They Live</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(address)}</td></tr>` : ""}
-        ${destinations.length > 0 ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Desired Destinations</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(destinations.join(", "))}</td></tr>` : ""}
-        ${destination ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Desired Destination</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(destination)}</td></tr>` : ""}
-        ${country ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Desired Country</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(country)}</td></tr>` : ""}
-        ${courseInterests.length > 0 ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Field of Study / Course Interest</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(courseInterests.join(", "))}</td></tr>` : ""}
-        ${intake ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Target Intake</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(intake)}</td></tr>` : ""}
-        ${educationLoan ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Education Loan</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(educationLoan)}</td></tr>` : ""}
-        ${coaching ? `<tr><td style="padding: 8px 12px; font-weight: bold; color: #1a1a1a; border-bottom: 1px solid #f3f4f6;">Coaching Services</td><td style="padding: 8px 12px; color: #4b5563; border-bottom: 1px solid #f3f4f6;">${escapeHtml(coaching)}</td></tr>` : ""}
-      </table>
-      ${message ? `<div style="margin-top: 16px; font-size: 14px; color: #4b5563; line-height: 1.6;">
-        <strong style="color: #1a1a1a;">Message:</strong>
-        <p style="margin: 8px 0 0; white-space: pre-wrap;">${escapeHtml(message)}</p>
-      </div>` : ""}
-    </div>
-  `
+  const waDigits = phone.replace(/\D/g, "")
+  const wa = `https://wa.me/${waDigits.length === 10 ? `91${waDigits}` : waDigits}`
+  const rows = [
+    row("Name", `<strong>${esc(name)}</strong>`),
+    row("Phone / WhatsApp", `<a href="tel:${esc(phone)}" style="color:${BRAND.red};font-weight:bold;text-decoration:none;">${esc(phone)}</a>`),
+    row("Email", `<a href="mailto:${esc(email)}" style="color:${BRAND.red};text-decoration:none;">${esc(email)}</a>`),
+    studyLevel ? row("Study level", esc(studyLevel)) : "",
+    educationLevel ? row("Education level", esc(educationLevel)) : "",
+    address ? row("Lives in", esc(address)) : "",
+    destinations.length > 0 ? row("Destinations", esc(destinations.join(", "))) : "",
+    destination ? row("Destination", esc(destination)) : "",
+    country ? row("Country", esc(country)) : "",
+    courseInterests.length > 0 ? row("Course interest", esc(courseInterests.join(", "))) : "",
+    intake ? row("Target intake", esc(intake)) : "",
+    educationLoan ? row("Education loan", esc(educationLoan)) : "",
+    coaching ? row("Coaching", esc(coaching)) : "",
+  ].join("")
 
-  try {
-    await transporter.sendMail({
+  const teamBody = `
+    <p style="margin:0 0 18px;color:${BRAND.muted};">A student has just sent an inquiry. Please call within one working day.${
+      crmCount > 0 ? " The lead is already in the CRM." : ""
+    }</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    ${
+      message
+        ? `<div style="margin-top:18px;padding:16px 18px;background:${BRAND.ivory};border-left:4px solid ${BRAND.red};border-radius:6px;font-size:14px;line-height:1.6;white-space:pre-wrap;">${esc(message)}</div>`
+        : ""
+    }
+    <div style="margin-top:22px;">${button(`tel:${phone}`, "Call now")}${button(wa, "WhatsApp", false)}</div>`
+
+  const firstName = name.split(" ")[0] || name
+  const studentBody = `
+    <p style="margin:0 0 14px;">Dear ${esc(firstName)},</p>
+    <p style="margin:0 0 14px;">Thank you for contacting <strong>Quilon Educational Consultancy</strong>. We have received your inquiry, and one of our counsellors will call you on <strong>${esc(phone)}</strong> within one working day.</p>
+    <p style="margin:0 0 8px;font-weight:bold;color:${BRAND.ink};">What happens next</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+      <tr><td style="padding:6px 0;"><strong style="color:${BRAND.red};">1.</strong>&nbsp; A counsellor calls you to understand your goals, marks and budget.</td></tr>
+      <tr><td style="padding:6px 0;"><strong style="color:${BRAND.red};">2.</strong>&nbsp; We shortlist suitable countries and universities with costs and intakes.</td></tr>
+      <tr><td style="padding:6px 0;"><strong style="color:${BRAND.red};">3.</strong>&nbsp; We guide you through applications, scholarships and your student visa.</td></tr>
+    </table>
+    <div style="margin:24px 0 0;">${button("https://www.quilonconsultancy.in/destinations", "Explore Destinations")}${button("https://wa.me/919207774401", "WhatsApp Us", false)}</div>
+    <p style="margin:22px 0 0;font-size:13px;color:${BRAND.muted};">Need us sooner? Call <a href="tel:+919497771392" style="color:${BRAND.ink};font-weight:bold;text-decoration:none;">9497 771 392</a>.</p>`
+
+  const results = await Promise.allSettled([
+    transporter.sendMail({
       from: `"Quilon Educational Consultancy" <${smtpUser}>`,
       to: recipient,
       replyTo: email,
       subject,
       text,
-      html,
-    })
+      html: premiumLayout({
+        preheader: `${name} · ${phone}`,
+        eyebrow: "New lead",
+        heading: "New consultation inquiry",
+        body: teamBody,
+      }),
+    }),
+    transporter.sendMail({
+      from: `"Quilon Educational Consultancy" <${smtpUser}>`,
+      to: email,
+      replyTo: recipient,
+      subject: "We received your inquiry — Quilon Educational Consultancy",
+      text: `Dear ${firstName},\n\nThank you for contacting Quilon Educational Consultancy. A counsellor will call you on ${phone} within one working day.\n\nQuilon Educational Consultancy\n9497 771 392 / 9207 774 401\nhttps://www.quilonconsultancy.in`,
+      html: premiumLayout({
+        preheader: "A counsellor will call you within one working day.",
+        eyebrow: "Inquiry received",
+        heading: "Thank you, we will call you soon",
+        body: studentBody,
+      }),
+    }),
+  ])
+
+  if (results[0].status === "fulfilled" || crmCount > 0) {
     return NextResponse.json({ success: true })
-  } catch (error) {
-    console.error("Contact API: failed to send email.", error)
-    return NextResponse.json(
-      { error: "We couldn't send your message. Please try again later." },
-      { status: 500 }
-    )
   }
+  console.error("Contact API: failed to send email.", results[0])
+  return NextResponse.json(
+    { error: "We couldn't send your message. Please try again later." },
+    { status: 500 }
+  )
 }

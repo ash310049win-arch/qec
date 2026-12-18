@@ -8,6 +8,7 @@ import { ServicesPreviewSection } from "@/components/home/services-preview-secti
 import { DestinationsPreviewSection } from "@/components/home/destinations-preview-section"
 import { TestimonialsSection } from "@/components/home/testimonials-section"
 import { CtaSection } from "@/components/home/cta-section"
+import { ExploreIndiaSection } from "@/components/home/explore-india-section"
 import { DEFAULT_OG_IMAGE, localBusinessSchema } from "@/lib/site-config"
 
 export const metadata: Metadata = {
@@ -15,14 +16,15 @@ export const metadata: Metadata = {
     absolute: "Quilon Educational Consultancy | Study Abroad & Admissions Guidance Kerala",
   },
   description:
-    "Kerala's trusted study abroad consultancy in Kollam. University admissions, visa guidance, IELTS coaching, and scholarships for students across Kerala.",
+    "Kerala's trusted study abroad consultancy. University admissions, visa guidance, IELTS coaching and scholarships for students across Kerala, India and the Gulf.",
   alternates: {
     canonical: "/",
+    languages: { "en-IN": "/", "ml-IN": "/malayalam" },
   },
   openGraph: {
     title: "Quilon Educational Consultancy | Study Abroad & Admissions Guidance Kerala",
     description:
-      "Kerala's trusted study abroad consultancy in Kollam. University admissions, visa guidance, IELTS coaching, and scholarships for students across Kerala.",
+      "Kerala's trusted study abroad consultancy. University admissions, visa guidance, IELTS coaching and scholarships for students across Kerala, India and the Gulf.",
     url: "/",
     images: [
       {
@@ -37,7 +39,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Quilon Educational Consultancy | Study Abroad & Admissions Guidance Kerala",
     description:
-      "Kerala's trusted study abroad consultancy in Kollam. University admissions, visa guidance, IELTS coaching, and scholarships for students across Kerala.",
+      "Kerala's trusted study abroad consultancy. University admissions, visa guidance, IELTS coaching and scholarships for students across Kerala, India and the Gulf.",
     images: [DEFAULT_OG_IMAGE],
   },
 }
@@ -53,6 +55,7 @@ export default function HomePage() {
         <ServicesPreviewSection />
         <DestinationsPreviewSection />
         <TestimonialsSection />
+        <ExploreIndiaSection />
         <CtaSection />
       </PageWrapper>
     </>

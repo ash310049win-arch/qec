@@ -5,7 +5,7 @@ export const DEFAULT_OG_IMAGE = "/images/hero-students-new.jpg"
 export const BUSINESS = {
   name: "Quilon Educational Consultancy",
   description:
-    "Study abroad consultancy in Kollam, Kerala — university admissions, student visa guidance, IELTS preparation, scholarships, and career matching for students.",
+    "Kerala-based study abroad consultancy serving students across India and Malayali families worldwide — university admissions, student visa guidance, IELTS preparation, scholarships and career matching.",
   url: SITE_URL,
   logo: `${SITE_URL}/images/qec-logo.png`,
   telephone: "+91 94977 71392",
@@ -130,6 +130,34 @@ const DAY_NAMES: Record<string, string> = {
   Sun: "Sunday",
 }
 
+export const SOCIAL_LINKS = [
+  "https://www.facebook.com/QuilonEducationalConsultancy",
+  "https://www.instagram.com/quilon_educational_consltancy",
+  "https://www.linkedin.com/company/120934125",
+  "https://www.youtube.com/@quilonconsultancy",
+]
+
+export function organizationSchema() {
+  return {
+    "@context": "https://schema.org",
+    "@type": ["EducationalOrganization", "Organization"],
+    "@id": `${SITE_URL}/#organization`,
+    name: BUSINESS.name,
+    alternateName: "Quilon Consultancy",
+    url: SITE_URL,
+    logo: BUSINESS.logo,
+    email: BUSINESS.email,
+    telephone: BUSINESS.telephone,
+    foundingDate: "2012",
+    areaServed: [
+      { "@type": "State", name: "Kerala" },
+      { "@type": "Country", name: "India" },
+    ],
+    knowsLanguage: ["en", "ml"],
+    sameAs: SOCIAL_LINKS,
+  }
+}
+
 export function localBusinessSchema() {
   return {
     "@context": "https://schema.org",
@@ -154,6 +182,11 @@ export function localBusinessSchema() {
       latitude: BUSINESS.latitude,
       longitude: BUSINESS.longitude,
     },
+    areaServed: [
+      { "@type": "State", name: "Kerala" },
+      { "@type": "Country", name: "India" },
+    ],
+    sameAs: SOCIAL_LINKS,
     openingHoursSpecification: BUSINESS.openingHours.map((h) => ({
       "@type": "OpeningHoursSpecification",
       dayOfWeek: h.days.split("-").map((d) => DAY_NAMES[d]),
