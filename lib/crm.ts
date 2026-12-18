@@ -6,6 +6,10 @@
  *   Study Abroad CRM + ERP:         STUDYABROAD_CRM_URL (the full webhook address, its key is part of the URL;
  *                                   STUDYABROAD_CRM_KEY is optional and normally left empty)
  *
+ * Same staff member in both CRMs: the Study Abroad CRM is asked first and picks the staff member
+ * (its own round robin). Its answer carries that person's name, which is then sent to the
+ * Telecalling CRM as "counsellor" so it assigns the lead to the same person.
+ *
  * A CRM that is not configured is skipped. A CRM that is down never blocks the form or the email.
  */
 
@@ -16,6 +20,8 @@ type CrmTarget = {
   /** Adds the field names that CRM expects on top of the common lead fields. */
   shape?: (lead: Record<string, unknown>) => Record<string, unknown>
 }
+
+type PostResult = { ok: boolean; assignee: string }
 
 const first = (v: unknown): string =>
   Array.isArray(v) ? String(v[0] ?? "") : typeof v === "string" ? v : ""
@@ -59,10 +65,10 @@ function targets(): CrmTarget[] {
   ].filter((t) => Boolean(t.url))
 }
 
-async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<boolean> {
+async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<PostResult> {
   try {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 6000)
+    const timer = setTimeout(() => controller.abort(), 4500)
     const res = await fetch(target.url as string, {
       method: "POST",
       headers: {
@@ -76,17 +82,40 @@ async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<b
     })
     clearTimeout(timer)
     if (!res.ok) console.error(`CRM hand-off (${target.name}) answered`, res.status)
-    return res.ok
+    let assignee = ""
+    if (res.ok) {
+      try {
+        const body = (await res.json()) as { assigned_to?: unknown }
+        if (typeof body.assigned_to === "string") assignee = body.assigned_to.trim()
+      } catch {
+        // the CRM answered without JSON: nothing to read, the lead was still accepted
+      }
+    }
+    return { ok: res.ok, assignee }
   } catch (error) {
     console.error(`CRM hand-off (${target.name}) failed`, error)
-    return false
+    return { ok: false, assignee: "" }
   }
 }
 
-/** Sends to every configured CRM in parallel. Returns how many accepted the lead. */
+/** Sends the lead to every configured CRM. Returns how many accepted it. */
 export async function pushLeadToCrms(lead: Record<string, unknown>): Promise<number> {
   const list = targets()
   if (list.length === 0) return 0
-  const results = await Promise.all(list.map((t) => post(t, lead)))
-  return results.filter(Boolean).length
+
+  const leader = list.find((t) => t.name === "study-abroad")
+  const followers = list.filter((t) => t !== leader)
+
+  let accepted = 0
+  let counsellor = ""
+  if (leader) {
+    const r = await post(leader, lead)
+    if (r.ok) accepted += 1
+    counsellor = r.assignee
+  }
+
+  const results = await Promise.all(
+    followers.map((t) => post(t, counsellor ? { ...lead, counsellor } : lead)),
+  )
+  return accepted + results.filter((r) => r.ok).length
 }
