@@ -21,7 +21,7 @@ type CrmTarget = {
   shape?: (lead: Record<string, unknown>) => Record<string, unknown>
 }
 
-type PostResult = { ok: boolean; assignee: string }
+type PostResult = { ok: boolean; assignee: string; raw: string }
 
 const first = (v: unknown): string =>
   Array.isArray(v) ? String(v[0] ?? "") : typeof v === "string" ? v : ""
@@ -83,18 +83,20 @@ async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<P
     clearTimeout(timer)
     if (!res.ok) console.error(`CRM hand-off (${target.name}) answered`, res.status)
     let assignee = ""
+    let raw = ""
     if (res.ok) {
       try {
-        const body = (await res.json()) as { assigned_to?: unknown }
+        raw = await res.text()
+        const body = JSON.parse(raw) as { assigned_to?: unknown }
         if (typeof body.assigned_to === "string") assignee = body.assigned_to.trim()
       } catch {
         // the CRM answered without JSON: nothing to read, the lead was still accepted
       }
     }
-    return { ok: res.ok, assignee }
+    return { ok: res.ok, assignee, raw }
   } catch (error) {
     console.error(`CRM hand-off (${target.name}) failed`, error)
-    return { ok: false, assignee: "" }
+    return { ok: false, assignee: "", raw: "" }
   }
 }
 
@@ -108,14 +110,16 @@ export async function pushLeadToCrms(lead: Record<string, unknown>): Promise<num
 
   let accepted = 0
   let counsellor = ""
+  let reply = ""
   if (leader) {
     const r = await post(leader, lead)
     if (r.ok) accepted += 1
     counsellor = r.assignee
+    reply = r.raw.slice(0, 150) // TEMPORARY diagnostic, removed once the hand-off is confirmed
   }
 
   const results = await Promise.all(
-    followers.map((t) => post(t, counsellor ? { ...lead, counsellor } : lead)),
+    followers.map((t) => post(t, { ...lead, ...(counsellor ? { counsellor } : {}), crm_reply: reply || "(no reply)" })),
   )
   return accepted + results.filter((r) => r.ok).length
 }
