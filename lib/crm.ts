@@ -46,6 +46,8 @@ function studyAbroadShape(lead: Record<string, unknown>): Record<string, unknown
     message,
     campaign: "website-contact",
     utm_source: "quilonconsultancy.in",
+    // asks the CRM to answer with the staff member straight away, before it sends its alert mails
+    early_reply: true,
   }
 }
 
