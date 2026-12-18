@@ -5,14 +5,14 @@ import { DEFAULT_OG_IMAGE } from "@/lib/site-config"
 export const metadata: Metadata = {
   title: "About Us | Study Abroad Consultants in Kerala",
   description:
-    "10+ years guiding 5,000+ Kerala students to universities worldwide. Meet the Quilon team — senior admission and visa counselors in Kottarakara, Kollam.",
+    "Over 10 years guiding Kerala students to universities worldwide. Meet the Quilon team: admission and visa counsellors serving students across Kerala and India.",
   alternates: {
     canonical: "/about",
   },
   openGraph: {
     title: "About Quilon Educational Consultancy | Study Abroad Consultants in Kerala",
     description:
-      "10+ years guiding 5,000+ Kerala students to universities worldwide. Meet the Quilon team — senior admission and visa counselors in Kottarakara, Kollam.",
+      "Over 10 years guiding Kerala students to universities worldwide. Meet the Quilon team: admission and visa counsellors serving students across Kerala and India.",
     url: "/about",
     images: [DEFAULT_OG_IMAGE],
   },
