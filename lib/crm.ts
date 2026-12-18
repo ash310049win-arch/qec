@@ -65,10 +65,14 @@ function targets(): CrmTarget[] {
   ].filter((t) => Boolean(t.url))
 }
 
-async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<PostResult> {
+async function post(
+  target: CrmTarget,
+  lead: Record<string, unknown>,
+  timeoutMs = 4500,
+): Promise<PostResult> {
   try {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 4500)
+    const timer = setTimeout(() => controller.abort(), timeoutMs)
     const res = await fetch(target.url as string, {
       method: "POST",
       headers: {
@@ -82,8 +86,8 @@ async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<P
     })
     clearTimeout(timer)
     if (!res.ok) console.error(`CRM hand-off (${target.name}) answered`, res.status)
+    let raw = res.ok ? "" : `HTTP ${res.status}`
     let assignee = ""
-    let raw = ""
     if (res.ok) {
       try {
         raw = await res.text()
@@ -96,7 +100,7 @@ async function post(target: CrmTarget, lead: Record<string, unknown>): Promise<P
     return { ok: res.ok, assignee, raw }
   } catch (error) {
     console.error(`CRM hand-off (${target.name}) failed`, error)
-    return { ok: false, assignee: "", raw: "" }
+    return { ok: false, assignee: "", raw: `error: ${error instanceof Error ? error.name : "unknown"}` }
   }
 }
 
@@ -112,14 +116,17 @@ export async function pushLeadToCrms(lead: Record<string, unknown>): Promise<num
   let counsellor = ""
   let reply = ""
   if (leader) {
-    const r = await post(leader, lead)
+    // The Study Abroad CRM also sends its alert mails before it answers, so it gets more time.
+    const r = await post(leader, lead, 7000)
     if (r.ok) accepted += 1
     counsellor = r.assignee
     reply = r.raw.slice(0, 150) // TEMPORARY diagnostic, removed once the hand-off is confirmed
   }
 
   const results = await Promise.all(
-    followers.map((t) => post(t, { ...lead, ...(counsellor ? { counsellor } : {}), crm_reply: reply || "(no reply)" })),
+    followers.map((t) =>
+      post(t, { ...lead, ...(counsellor ? { counsellor } : {}), crm_reply: reply || "(no reply)" }, 3000),
+    ),
   )
   return accepted + results.filter((r) => r.ok).length
 }
