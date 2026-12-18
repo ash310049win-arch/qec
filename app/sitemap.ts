@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next"
 import { SITE_URL } from "@/lib/site-config"
 import { COUNTRIES } from "@/lib/destinations-data"
 import { articles } from "@/app/resources/articles"
+import { DISTRICTS, PLACES } from "@/lib/landing-data"
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -31,5 +32,26 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.6,
   }))
 
-  return [...staticRoutes, ...destinationRoutes, ...articleRoutes]
+  const keralaRoutes: MetadataRoute.Sitemap = [
+    { url: `${SITE_URL}/study-abroad-consultants`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.9 },
+    ...DISTRICTS.map((d) => ({
+      url: `${SITE_URL}/study-abroad-consultants/${d.slug}`,
+      lastModified: new Date(),
+      changeFrequency: "monthly" as const,
+      priority: 0.8,
+    })),
+  ]
+
+  const diasporaRoutes: MetadataRoute.Sitemap = [
+    { url: `${SITE_URL}/malayalis-abroad`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/malayalam`, lastModified: new Date(), changeFrequency: "monthly", priority: 0.8 },
+    ...PLACES.map((p) => ({
+      url: `${SITE_URL}/malayalis-abroad/${p.slug}`,
+      lastModified: new Date(),
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
+  ]
+
+  return [...staticRoutes, ...keralaRoutes, ...diasporaRoutes, ...destinationRoutes, ...articleRoutes]
 }
