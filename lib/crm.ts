@@ -21,7 +21,7 @@ type CrmTarget = {
   shape?: (lead: Record<string, unknown>) => Record<string, unknown>
 }
 
-type PostResult = { ok: boolean; assignee: string; raw: string }
+type PostResult = { ok: boolean; assignee: string }
 
 const first = (v: unknown): string =>
   Array.isArray(v) ? String(v[0] ?? "") : typeof v === "string" ? v : ""
@@ -88,21 +88,19 @@ async function post(
     })
     clearTimeout(timer)
     if (!res.ok) console.error(`CRM hand-off (${target.name}) answered`, res.status)
-    let raw = res.ok ? "" : `HTTP ${res.status}`
     let assignee = ""
     if (res.ok) {
       try {
-        raw = await res.text()
-        const body = JSON.parse(raw) as { assigned_to?: unknown }
+        const body = (await res.json()) as { assigned_to?: unknown }
         if (typeof body.assigned_to === "string") assignee = body.assigned_to.trim()
       } catch {
         // the CRM answered without JSON: nothing to read, the lead was still accepted
       }
     }
-    return { ok: res.ok, assignee, raw }
+    return { ok: res.ok, assignee }
   } catch (error) {
     console.error(`CRM hand-off (${target.name}) failed`, error)
-    return { ok: false, assignee: "", raw: `error: ${error instanceof Error ? error.name : "unknown"}` }
+    return { ok: false, assignee: "" }
   }
 }
 
@@ -116,19 +114,15 @@ export async function pushLeadToCrms(lead: Record<string, unknown>): Promise<num
 
   let accepted = 0
   let counsellor = ""
-  let reply = ""
   if (leader) {
     // The Study Abroad CRM also sends its alert mails before it answers, so it gets more time.
     const r = await post(leader, lead, 7000)
     if (r.ok) accepted += 1
     counsellor = r.assignee
-    reply = r.raw.slice(0, 150) // TEMPORARY diagnostic, removed once the hand-off is confirmed
   }
 
   const results = await Promise.all(
-    followers.map((t) =>
-      post(t, { ...lead, ...(counsellor ? { counsellor } : {}), crm_reply: reply || "(no reply)" }, 3000),
-    ),
+    followers.map((t) => post(t, counsellor ? { ...lead, counsellor } : lead, 3000)),
   )
   return accepted + results.filter((r) => r.ok).length
 }
