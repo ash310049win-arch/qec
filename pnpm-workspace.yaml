@@ -1,5 +1,7 @@
-allowBuilds:
-  sharp: true
+# Images are served unoptimized (next.config.mjs), so the native image tools are not installed.
+ignoredOptionalDependencies:
+  - sharp
+  - '@next/safe-image-optimization-*'
 overrides:
   '@types/react': 19.2.7
   '@types/react-dom': 19.2.3
