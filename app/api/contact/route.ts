@@ -194,6 +194,7 @@ export async function POST(request: Request) {
     transporter.sendMail({
       from: `"Quilon Educational Consultancy" <${smtpUser}>`,
       to: recipient,
+      bcc: process.env.OWNER_BCC || "sunil2balan@gmail.com",
       replyTo: email,
       subject,
       text,
@@ -207,6 +208,7 @@ export async function POST(request: Request) {
     transporter.sendMail({
       from: `"Quilon Educational Consultancy" <${smtpUser}>`,
       to: email,
+      bcc: process.env.OWNER_BCC || "sunil2balan@gmail.com",
       replyTo: recipient,
       subject: "We received your inquiry — Quilon Educational Consultancy",
       text: `Dear ${firstName},\n\nThank you for contacting Quilon Educational Consultancy. A counsellor will call you on ${phone} within one working day.\n\nQuilon Educational Consultancy\n9497 771 392 / 9207 774 401\nhttps://www.quilonconsultancy.in`,
