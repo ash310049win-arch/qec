@@ -309,6 +309,8 @@ function BookingForm() {
     if (!address.trim()) errors.address = "Please enter your address."
     if (destinations.length === 0)
       errors.destinations = "Please select at least one destination country."
+    if (courseInterests.length === 0)
+      errors.courseInterests = "Please select at least one course."
     setFieldErrors(errors)
     return Object.keys(errors).length === 0
   }
@@ -532,9 +534,12 @@ function BookingForm() {
         <div className="sm:col-span-2">
           <Label id="courseInterests-label">
             <BookOpen className="mr-1.5 inline h-4 w-4 text-primary" />
-            Field of Study / Course Interest
+            Field of Study / Course Interest <span className="text-primary">*</span>
           </Label>
           <div className="mt-2">
+            {fieldErrors.courseInterests && (
+              <FieldError message={fieldErrors.courseInterests} />
+            )}
             <MultiSelectChips
               id="courseInterests"
               options={COURSE_INTERESTS}
