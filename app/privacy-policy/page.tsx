@@ -335,6 +335,34 @@ export default function PrivacyPolicyPage() {
                 </p>
               </SubSection>
 
+              <SubSection title="Analytics, Advertising and Chat Tools">
+                <p>
+                  We use these tools on this Website. They can set Cookies and receive the pages You
+                  open, Your device type and Your approximate location.
+                </p>
+                <ul className="list-disc pl-6 space-y-2">
+                  <li>
+                    Google Analytics and Google Tag Manager, to count visits and see which pages help
+                    people.
+                  </li>
+                  <li>
+                    Meta Pixel (Facebook and Instagram), to measure our advertisements and show them to
+                    people who visited this Website.
+                  </li>
+                  <li>Google Ads, for the same purpose, when We advertise on Google.</li>
+                  <li>
+                    The chat box, which is provided by Agentive. What You write there is sent to that
+                    company, and our team can read it.
+                  </li>
+                </ul>
+                <p>
+                  You can block or delete Cookies in Your browser. Read more in the{" "}
+                  <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Google Privacy Policy</a>{" "}
+                  and the{" "}
+                  <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Meta Privacy Policy</a>.
+                </p>
+              </SubSection>
+
               <SubSection title="Use of Your Personal Data">
                 <p>The Company may use Personal Data for the following purposes:</p>
                 <ul className="list-disc pl-6 space-y-2">
